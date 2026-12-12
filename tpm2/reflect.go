@@ -911,7 +911,8 @@ func unmarshalParameter[C Command[R, *R], R any](buf *bytes.Buffer, cmd *C, i in
 // populateHandlesFromNames populates the handle fields of a command with handles
 // created from the provided names.
 //
-// All handle fields are populated with [UnmarshalledHandle]
+// All handle fields are populated with [UnmarshalledHandle]. Returns an error
+// if a handle field has a concrete type that cannot hold one.
 func populateHandlesFromNames[C Command[R, *R], R any](cmd *C, names []TPM2BName) error {
 	cmdValue := reflect.ValueOf(cmd).Elem()
 	cmdType := reflect.TypeOf(*cmd)
@@ -937,6 +938,10 @@ func populateHandlesFromNames[C Command[R, *R], R any](cmd *C, names []TPM2BName
 			Name: names[nameIdx],
 		}
 
+		if !reflect.TypeOf(handleValue).AssignableTo(field.Type) {
+			return fmt.Errorf("handle field '%v' of %v has type %v, which cannot hold an unmarshalled handle",
+				field.Name, cmdType.Name(), field.Type)
+		}
 		cmdValue.Field(i).Set(reflect.ValueOf(handleValue))
 		nameIdx++
 	}

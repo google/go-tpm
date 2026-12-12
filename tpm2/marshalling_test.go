@@ -2,7 +2,9 @@ package tpm2
 
 import (
 	"bytes"
+	"encoding/binary"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/google/go-tpm/tpm2/transport/simulator"
@@ -200,5 +202,84 @@ func TestMarshalCommandResponse(t *testing.T) {
 	}
 	if !reflect.DeepEqual(capabilityRsp, unmarshalRsp) {
 		t.Errorf("Responses do not match \nwant: %+v\ngot: %+v", capabilityRsp, unmarshalRsp)
+	}
+}
+
+// UnmarshalCommand reconstructs handle fields as UnmarshalledHandle, so it must
+// return an error (and not panic) for the commands that declare a handle field
+// of a concrete type that cannot hold one.
+func TestUnmarshalCommandConcreteHandleField(t *testing.T) {
+	objName := TPM2BName{Buffer: append([]byte{0x00, 0x0b}, bytes.Repeat([]byte{0xaa}, 32)...)}
+
+	hmacBytes, err := MarshalCommand(Hmac{
+		Handle:  AuthHandle{Handle: 0x80000001, Name: objName},
+		Buffer:  TPM2BMaxBuffer{Buffer: []byte("data")},
+		HashAlg: TPMAlgSHA256,
+	})
+	if err != nil {
+		t.Fatalf("MarshalCommand(Hmac) failed: %v", err)
+	}
+
+	getTimeBytes, err := MarshalCommand(GetTime{
+		PrivacyAdminHandle: TPMRHEndorsement,
+		SignHandle:         NamedHandle{Handle: 0x80000001, Name: objName},
+		QualifyingData:     TPM2BData{Buffer: []byte("qualifying")},
+	})
+	if err != nil {
+		t.Fatalf("MarshalCommand(GetTime) failed: %v", err)
+	}
+
+	// MarshalCommand cannot produce this one, because a TPMIDHObject cannot
+	// carry the Name, so build cc || Name || parameters by hand.
+	makeCredentialBytes := binary.BigEndian.AppendUint32(nil, uint32(TPMCCMakeCredential))
+	makeCredentialBytes = append(makeCredentialBytes, objName.Buffer...)
+	makeCredentialBytes = append(makeCredentialBytes, Marshal(TPM2BDigest{Buffer: []byte("credential")})...)
+	makeCredentialBytes = append(makeCredentialBytes, Marshal(objName)...)
+
+	tests := []struct {
+		name        string
+		unmarshal   func() error
+		wantInError string
+	}{
+		{
+			name: "Hmac",
+			unmarshal: func() error {
+				_, err := UnmarshalCommand[Hmac](hmacBytes)
+				return err
+			},
+			wantInError: "Handle",
+		},
+		{
+			name: "GetTime",
+			unmarshal: func() error {
+				_, err := UnmarshalCommand[GetTime](getTimeBytes)
+				return err
+			},
+			wantInError: "PrivacyAdminHandle",
+		},
+		{
+			name: "MakeCredential",
+			unmarshal: func() error {
+				_, err := UnmarshalCommand[MakeCredential](makeCredentialBytes)
+				return err
+			},
+			wantInError: "Handle",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Fatalf("UnmarshalCommand panicked: %v", r)
+				}
+			}()
+			err := tt.unmarshal()
+			if err == nil {
+				t.Fatalf("UnmarshalCommand succeeded, want an error")
+			}
+			if !strings.Contains(err.Error(), tt.wantInError) {
+				t.Errorf("UnmarshalCommand error %q does not mention %q", err, tt.wantInError)
+			}
+		})
 	}
 }
