@@ -11,3 +11,7 @@ require (
 	github.com/vtolstov/go-ioctl v0.0.0-20151206205506-6be9cced4810 // indirect
 	golang.org/x/sys v0.41.0 // indirect
 )
+
+// Local replace until a root github.com/google/go-tpm version containing
+// tpm2/transport/googleec is released.
+replace github.com/google/go-tpm => ../../../
