@@ -3,6 +3,7 @@
 package tpmutil
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -19,8 +20,17 @@ func poll(f *os.File) error {
 		timeout = -1 // Indefinite timeout
 	)
 
-	if _, err := unix.Poll(fds, timeout); err != nil {
-		return err
+	// Retry on EINTR: poll(2)/ppoll(2) are never automatically restarted even
+	// with SA_RESTART (see signal(7)).
+	for {
+		_, err := unix.Poll(fds, timeout)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		break
 	}
 
 	// Revents is filled in by the kernel.
