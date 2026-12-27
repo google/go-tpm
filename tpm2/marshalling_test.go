@@ -202,3 +202,74 @@ func TestMarshalCommandResponse(t *testing.T) {
 		t.Errorf("Responses do not match \nwant: %+v\ngot: %+v", capabilityRsp, unmarshalRsp)
 	}
 }
+
+func TestZeroValueTickets(t *testing.T) {
+	// A NULL ticket is <tag, TPM_RH_NULL, Empty Buffer>.
+	// See Part 2: Structures, section 10.7.2.
+	nullTicket := func(tag TPMST) []byte {
+		return []byte{byte(tag >> 8), byte(tag), 0x40, 0x00, 0x00, 0x07, 0x00, 0x00}
+	}
+	empty := TPM2BDigest{Buffer: []byte{}}
+
+	for _, tc := range []struct {
+		name      string
+		zero      Marshallable
+		want      []byte
+		unmarshal func([]byte) (Marshallable, error)
+		null      Marshallable
+	}{
+		{
+			name:      "Creation",
+			zero:      TPMTTKCreation{},
+			want:      nullTicket(TPMSTCreation),
+			unmarshal: func(b []byte) (Marshallable, error) { return Unmarshal[TPMTTKCreation](b) },
+			null:      &TPMTTKCreation{Tag: TPMSTCreation, Hierarchy: TPMRHNull, Digest: empty},
+		},
+		{
+			name:      "Verified",
+			zero:      TPMTTKVerified{},
+			want:      nullTicket(TPMSTVerified),
+			unmarshal: func(b []byte) (Marshallable, error) { return Unmarshal[TPMTTKVerified](b) },
+			null:      &TPMTTKVerified{Tag: TPMSTVerified, Hierarchy: TPMRHNull, Digest: empty},
+		},
+		{
+			name:      "Auth",
+			zero:      TPMTTKAuth{},
+			want:      nullTicket(TPMSTAuthSigned),
+			unmarshal: func(b []byte) (Marshallable, error) { return Unmarshal[TPMTTKAuth](b) },
+			null:      &TPMTTKAuth{Tag: TPMSTAuthSigned, Hierarchy: TPMRHNull, Digest: empty},
+		},
+		{
+			name:      "HashCheck",
+			zero:      TPMTTKHashCheck{},
+			want:      nullTicket(TPMSTHashCheck),
+			unmarshal: func(b []byte) (Marshallable, error) { return Unmarshal[TPMTTKHashCheck](b) },
+			null:      &TPMTTKHashCheck{Tag: TPMSTHashCheck, Hierarchy: TPMRHNull, Digest: empty},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Marshal(tc.zero)
+			if !bytes.Equal(got, tc.want) {
+				t.Fatalf("Marshal() of the zero value = %x, want %x", got, tc.want)
+			}
+			ticket, err := tc.unmarshal(got)
+			if err != nil {
+				t.Fatalf("Unmarshal() = %v", err)
+			}
+			if !reflect.DeepEqual(ticket, tc.null) {
+				t.Errorf("Unmarshal() = %+v, want %+v", ticket, tc.null)
+			}
+			if got := Marshal(ticket); !bytes.Equal(got, tc.want) {
+				t.Errorf("Marshal() after Unmarshal() = %x, want %x", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("AuthSecret", func(t *testing.T) {
+		// A tag set by the caller is kept.
+		got := Marshal(TPMTTKAuth{Tag: TPMSTAuthSecret})
+		if want := nullTicket(TPMSTAuthSecret); !bytes.Equal(got, want) {
+			t.Errorf("Marshal() = %x, want %x", got, want)
+		}
+	})
+}

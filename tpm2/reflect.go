@@ -279,6 +279,7 @@ func marshalStruct(buf *bytes.Buffer, v reflect.Value) error {
 		list := hasTag(v.Type().Field(i), "list")
 		sized := hasTag(v.Type().Field(i), "sized")
 		sized8 := hasTag(v.Type().Field(i), "sized8")
+		def, hasDefault := tag(v.Type().Field(i), "default")
 		tag, _ := tag(v.Type().Field(i), "tag")
 		// Serialize to a temporary buffer, in case we need to size it
 		// (Better to simplify this complex reflection-based marshalling
@@ -327,6 +328,15 @@ func marshalStruct(buf *bytes.Buffer, v reflect.Value) error {
 			if err := binary.Write(&res, binary.BigEndian, uint16(TPMAlgNull)); err != nil {
 				return err
 			}
+		} else if hasDefault && v.Field(i).IsZero() {
+			// Special case: a zero-valued field with a default is
+			// marshalled as the default value.
+			// This allows callers to omit the structure tag of a
+			// ticket, so that a zero-valued ticket is a NULL ticket.
+			if err := marshalDefault(&res, v.Field(i), def); err != nil {
+				return fmt.Errorf("field '%v' of struct '%v': %w",
+					v.Type().Field(i).Name, v.Type().Name(), err)
+			}
 		} else if hasTag(v.Type().Field(i), "optional") {
 			if err := marshalOptional(&res, v.Field(i)); err != nil {
 				return err
@@ -349,6 +359,23 @@ func marshalStruct(buf *bytes.Buffer, v reflect.Value) error {
 		buf.Write(res.Bytes())
 	}
 	return nil
+}
+
+// marshalDefault marshals the value of a "default" tag as the type of the
+// field v.
+func marshalDefault(buf *bytes.Buffer, v reflect.Value, def string) error {
+	switch v.Kind() {
+	case reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+	default:
+		return fmt.Errorf("'default' tag is not supported on a field of kind %v", v.Kind())
+	}
+	val, err := strconv.ParseUint(def, 0, v.Type().Bits())
+	if err != nil {
+		return fmt.Errorf("invalid 'default' tag: %w", err)
+	}
+	d := reflect.New(v.Type()).Elem()
+	d.SetUint(val)
+	return marshalNumeric(buf, d)
 }
 
 // Marshals a bitwise-defined struct.
