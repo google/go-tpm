@@ -565,34 +565,41 @@ type TPMSPCRSelection struct {
 
 // TPMTTKCreation represents a TPMT_TK_CREATION.
 // See definition in Part 2: Structures, section 10.7.3.
+// A zero Tag is marshalled as TPM_ST_CREATION and a zero Hierarchy as
+// TPM_RH_NULL, so the zero value is a NULL Creation Ticket.
 type TPMTTKCreation struct {
 	marshalByReflection
 	// ticket structure tag
-	Tag TPMST
+	Tag TPMST `gotpm:"default=0x8021"`
 	// the hierarchy containing name
-	Hierarchy TPMIRHHierarchy
+	Hierarchy TPMIRHHierarchy `gotpm:"nullable"`
 	// This shall be the HMAC produced using a proof value of hierarchy.
 	Digest TPM2BDigest
 }
 
 // TPMTTKVerified represents a TPMT_TK_Verified.
 // See definition in Part 2: Structures, section 10.7.4.
+// A zero Tag is marshalled as TPM_ST_VERIFIED and a zero Hierarchy as
+// TPM_RH_NULL, so the zero value is a NULL Verified Ticket.
 type TPMTTKVerified struct {
 	marshalByReflection
 	// ticket structure tag
-	Tag TPMST
+	Tag TPMST `gotpm:"default=0x8022"`
 	// the hierarchy containing keyName
-	Hierarchy TPMIRHHierarchy
+	Hierarchy TPMIRHHierarchy `gotpm:"nullable"`
 	// This shall be the HMAC produced using a proof value of hierarchy.
 	Digest TPM2BDigest
 }
 
 // TPMTTKAuth represents a TPMT_TK_AUTH.
 // See definition in Part 2: Structures, section 10.7.5.
+// A zero Tag is marshalled as TPM_ST_AUTH_SIGNED and a zero Hierarchy as
+// TPM_RH_NULL, so the zero value is a NULL Auth Ticket. A NULL Auth Ticket
+// may also use TPM_ST_AUTH_SECRET; set Tag to TPMSTAuthSecret for that.
 type TPMTTKAuth struct {
 	marshalByReflection
 	// ticket structure tag
-	Tag TPMST
+	Tag TPMST `gotpm:"default=0x8025"`
 	// the hierarchy of the object used to produce the ticket
 	Hierarchy TPMIRHHierarchy `gotpm:"nullable"`
 	// This shall be the HMAC produced using a proof value of hierarchy.
@@ -601,10 +608,12 @@ type TPMTTKAuth struct {
 
 // TPMTTKHashCheck represents a TPMT_TK_HASHCHECK.
 // See definition in Part 2: Structures, section 10.7.6.
+// A zero Tag is marshalled as TPM_ST_HASHCHECK and a zero Hierarchy as
+// TPM_RH_NULL, so the zero value is a NULL ticket (see section 10.7.2).
 type TPMTTKHashCheck struct {
 	marshalByReflection
 	// ticket structure tag
-	Tag TPMST
+	Tag TPMST `gotpm:"default=0x8024"`
 	// the hierarchy
 	Hierarchy TPMIRHHierarchy `gotpm:"nullable"`
 	// This shall be the HMAC produced using a proof value of hierarchy.
